@@ -595,6 +595,7 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
+      owns_pet: { Args: { p_pet_id: string }; Returns: boolean };
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
         | { Args: { use_typmod?: boolean }; Returns: string };
@@ -682,6 +683,18 @@ export type Database = {
       postgis_wagyu_version: {
         Args: Record<PropertyKey, never>;
         Returns: string;
+      };
+      reports_near: {
+        Args: { lat: number; lng: number; radius_miles: number };
+        Returns: {
+          distance_miles: number;
+          id: string;
+          last_seen_at: string;
+          last_seen_lat: number;
+          last_seen_lng: number;
+          owner_id: string;
+          pet_id: string;
+        }[];
       };
       st_3dclosestpoint: {
         Args: { geom1: unknown; geom2: unknown };
