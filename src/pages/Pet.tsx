@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Button from '../components/Button';
+import LostSection from '../components/LostSection';
 import PageHeader from '../components/PageHeader';
 import PetPhoto from '../components/PetPhoto';
 import Spinner from '../components/Spinner';
@@ -160,8 +161,7 @@ export default function Pet() {
           </div>
         )}
 
-        {/* Slot for issue 3.3: the Mark lost button goes here (owner only). */}
-        <section aria-label="Lost report actions" />
+        <LostSection petId={pet.id} ownerId={pet.owner_id} />
       </div>
     </div>
   );

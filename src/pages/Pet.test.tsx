@@ -20,6 +20,8 @@ vi.mock('../lib/pets', () => ({
   deletePet,
   photoUrl: (path: string) => `http://photos.test/${path}`,
 }));
+// The lost-report section talks to Supabase; it has its own tests.
+vi.mock('../components/LostSection', () => ({ default: () => null }));
 vi.mock('../lib/auth-context', () => ({
   useAuth: () => ({ session: { user: { id: 'u1' } }, loading: false }),
 }));
