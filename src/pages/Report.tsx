@@ -4,6 +4,7 @@ import Button from '../components/Button';
 import PageHeader from '../components/PageHeader';
 import ReportMap from '../components/ReportMap';
 import SafetyScreen from '../components/SafetyScreen';
+import SightingActions from '../components/SightingActions';
 import SightingForm from '../components/SightingForm';
 import Spinner from '../components/Spinner';
 import { useAuth } from '../lib/auth-context';
@@ -186,6 +187,9 @@ function ReportView({ id }: { id: string | undefined }) {
           lastSeen={lastSeen}
           sightings={sightings}
           isOwner={userId === report.owner_id}
+          renderActions={(s) => (
+            <SightingActions sighting={s} onChanged={refetchSightings} />
+          )}
         />
       )}
       {sightingsError && (
