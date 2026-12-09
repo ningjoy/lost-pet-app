@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import Button from '../components/Button';
+import MarkFoundButton from '../components/MarkFoundButton';
 import PageHeader from '../components/PageHeader';
 import ReportMap from '../components/ReportMap';
 import SafetyScreen from '../components/SafetyScreen';
+import SightingActions from '../components/SightingActions';
 import SightingForm from '../components/SightingForm';
 import Spinner from '../components/Spinner';
 import { useAuth } from '../lib/auth-context';
@@ -186,6 +188,9 @@ function ReportView({ id }: { id: string | undefined }) {
           lastSeen={lastSeen}
           sightings={sightings}
           isOwner={userId === report.owner_id}
+          renderActions={(s) => (
+            <SightingActions sighting={s} onChanged={refetchSightings} />
+          )}
         />
       )}
       {sightingsError && (
@@ -206,6 +211,13 @@ function ReportView({ id }: { id: string | undefined }) {
         >
           I saw this pet
         </Button>
+      )}
+      {report.status === 'open' && userId === report.owner_id && id && (
+        <MarkFoundButton
+          reportId={id}
+          petName={report.pets?.name ?? 'your pet'}
+          onFound={() => setAttempt((n) => n + 1)}
+        />
       )}
     </div>
   );

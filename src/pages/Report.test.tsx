@@ -49,6 +49,10 @@ vi.mock('../lib/supabase', () => ({
   },
 }));
 
+vi.mock('../components/MarkFoundButton', () => ({
+  default: () => <button>Mark found</button>,
+}));
+
 // The real form needs a drawn map.
 vi.mock('../components/SightingForm', () => ({
   default: ({
@@ -105,6 +109,26 @@ describe('Report page', () => {
     renderPage();
     expect(await sawButton()).toBeInTheDocument();
     expect(screen.getByText('Rex')).toBeInTheDocument();
+  });
+
+  test('the owner of an open report sees Mark found', async () => {
+    api.result.mockResolvedValue(report('open'));
+    renderPage();
+    expect(
+      await screen.findByRole('button', { name: 'Mark found' }),
+    ).toBeInTheDocument();
+  });
+
+  test('someone else does not see Mark found', async () => {
+    api.result.mockResolvedValue({
+      ...report('open'),
+      data: { ...report('open').data, owner_id: 'someone-else' },
+    });
+    renderPage();
+    expect(await sawButton()).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Mark found' }),
+    ).not.toBeInTheDocument();
   });
 
   test('found report hides the button', async () => {

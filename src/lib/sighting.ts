@@ -120,3 +120,15 @@ export async function fetchSightings(reportId: string): Promise<Sighting[]> {
     ];
   });
 }
+
+/** Owner action: mark a sighting as real or not. The rules only let the report owner do this. */
+export async function setSightingStatus(
+  sightingId: string,
+  status: 'confirmed' | 'rejected',
+): Promise<void> {
+  const { error } = await supabase
+    .from('sightings')
+    .update({ status })
+    .eq('id', sightingId);
+  if (error) throw error;
+}
