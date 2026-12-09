@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { fetchSightings, sightingSchema, submitSighting } from './sighting';
+import {
+  fetchSightings,
+  setSightingStatus,
+  sightingSchema,
+  submitSighting,
+} from './sighting';
 
 const db = vi.hoisted(() => ({
   insert: vi.fn(),
+  update: vi.fn(),
   upload: vi.fn(),
   remove: vi.fn(),
   order: vi.fn(),
@@ -14,6 +20,9 @@ vi.mock('./supabase', () => ({
   supabase: {
     from: () => ({
       insert: db.insert,
+      update: (values: unknown) => ({
+        eq: (...a: unknown[]) => db.update(values, ...a),
+      }),
       select: () => ({
         eq: (...a: unknown[]) => {
           db.eq(...a);
@@ -182,5 +191,18 @@ describe('fetchSightings', () => {
   test('throws on error', async () => {
     db.order.mockResolvedValue({ data: null, error: new Error('boom') });
     await expect(fetchSightings('r1')).rejects.toThrow('boom');
+  });
+});
+
+describe('setSightingStatus', () => {
+  test('updates only the status of that sighting', async () => {
+    db.update.mockResolvedValue({ error: null });
+    await setSightingStatus('s1', 'confirmed');
+    expect(db.update).toHaveBeenCalledWith({ status: 'confirmed' }, 'id', 's1');
+  });
+
+  test('throws when the database refuses', async () => {
+    db.update.mockResolvedValue({ error: { code: '42501' } });
+    await expect(setSightingStatus('s1', 'rejected')).rejects.toBeTruthy();
   });
 });
