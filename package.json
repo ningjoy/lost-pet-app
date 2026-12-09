@@ -12,7 +12,8 @@
     "coverage": "vitest run --coverage",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "vapid": "node scripts/generate-vapid-keys.mjs"
+    "vapid": "node scripts/generate-vapid-keys.mjs",
+    "test:db": "vitest run src/test/db"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
