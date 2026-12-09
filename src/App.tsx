@@ -27,6 +27,7 @@ export default function App() {
               <Route path="/my-pets/:id/edit" element={<EditPet />} />
               <Route path="/pets/:id" element={<Pet />} />
               <Route path="/report" element={<Report />} />
+              <Route path="/reports/:id" element={<Report />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/settings" element={<Settings />} />
             </Route>
