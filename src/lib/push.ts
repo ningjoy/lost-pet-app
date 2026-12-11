@@ -65,8 +65,27 @@ function hasPushApi() {
   return typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
 }
 
-async function pushManager() {
+/**
+ * For subscribing: waits for the service worker to be active, which a new
+ * subscription needs. Only call after the user asked to turn alerts on.
+ */
+async function activePushManager(): Promise<PushManager> {
   return (await navigator.serviceWorker.ready).pushManager;
+}
+
+/**
+ * For reading: the push manager if a service worker is registered, else null.
+ * Never waits, unlike serviceWorker.ready, which hangs forever when
+ * registration failed (e.g. Firefox private windows) and would block sign-out.
+ */
+async function registeredPushManager(): Promise<PushManager | null> {
+  if (!hasPushApi()) return null;
+  const registration = await navigator.serviceWorker.getRegistration();
+  return registration?.pushManager ?? null;
+}
+
+async function currentSubscription(): Promise<PushSubscription | null> {
+  return (await (await registeredPushManager())?.getSubscription()) ?? null;
 }
 
 export function notificationPermission():
@@ -83,7 +102,7 @@ export function notificationPermission():
 export async function getExistingSubscription(
   vapidPublicKey: string,
 ): Promise<PushSubscriptionJSON | null> {
-  const existing = await (await pushManager()).getSubscription();
+  const existing = await currentSubscription();
   const key = urlBase64ToUint8Array(vapidPublicKey);
   return existing && sameBytes(existing.options.applicationServerKey, key)
     ? existing.toJSON()
@@ -114,7 +133,7 @@ export async function requestPushSubscription(
 export async function renewSubscription(
   vapidPublicKey: string,
 ): Promise<PushSubscriptionJSON> {
-  const manager = await pushManager();
+  const manager = await activePushManager();
   await (await manager.getSubscription())?.unsubscribe();
   const subscription = await manager.subscribe({
     userVisibleOnly: true,
@@ -125,13 +144,11 @@ export async function renewSubscription(
 
 /** This device's push endpoint (any VAPID key), or null. */
 export async function currentEndpoint(): Promise<string | null> {
-  if (!hasPushApi()) return null;
-  return (await (await pushManager()).getSubscription())?.endpoint ?? null;
+  return (await currentSubscription())?.endpoint ?? null;
 }
 
 export async function unsubscribeDevice(): Promise<void> {
-  if (!hasPushApi()) return;
-  await (await (await pushManager()).getSubscription())?.unsubscribe();
+  await (await currentSubscription())?.unsubscribe();
 }
 
 export async function sendTestPush(subscription: PushSubscriptionJSON) {

@@ -116,9 +116,11 @@ describe('browser subscription helpers', () => {
     const subscribe = vi.fn().mockResolvedValue({ toJSON: () => freshJson });
     const requestPermission = vi.fn().mockResolvedValue(permission);
     vi.stubGlobal('Notification', { permission, requestPermission });
+    const registration = { pushManager: { getSubscription, subscribe } };
     vi.stubGlobal('navigator', {
       serviceWorker: {
-        ready: Promise.resolve({ pushManager: { getSubscription, subscribe } }),
+        ready: Promise.resolve(registration),
+        getRegistration: vi.fn().mockResolvedValue(registration),
       },
     });
     return { subscribe, getSubscription, requestPermission };
@@ -218,6 +220,20 @@ describe('browser subscription helpers', () => {
       vi.stubGlobal('navigator', {});
       expect(await currentEndpoint()).toBeNull();
       await expect(unsubscribeDevice()).resolves.toBeUndefined();
+    });
+
+    test('do not wait forever when no service worker is registered', async () => {
+      // e.g. Firefox private windows: the API exists but registration fails,
+      // so serviceWorker.ready never resolves. Sign-out calls these first.
+      vi.stubGlobal('navigator', {
+        serviceWorker: {
+          ready: new Promise(() => {}),
+          getRegistration: vi.fn().mockResolvedValue(undefined),
+        },
+      });
+      expect(await currentEndpoint()).toBeNull();
+      await expect(unsubscribeDevice()).resolves.toBeUndefined();
+      expect(await getExistingSubscription('AQ')).toBeNull();
     });
 
     test('use the browser subscription when there is one', async () => {
