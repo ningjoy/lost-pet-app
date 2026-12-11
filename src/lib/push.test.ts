@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
+  currentEndpoint,
   getExistingSubscription,
   getPushSupport,
-  subscribeToPush,
+  notificationPermission,
+  renewSubscription,
+  requestPushSubscription,
+  unsubscribeDevice,
   urlBase64ToUint8Array,
 } from './push';
 
@@ -99,43 +103,33 @@ describe('getPushSupport', () => {
   });
 });
 
-describe('subscribeToPush', () => {
+describe('browser subscription helpers', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  const freshJson = {
+    endpoint: 'https://push.example/new',
+    keys: { p256dh: 'p', auth: 'a' },
+  };
+
   function stubBrowser(permission: NotificationPermission) {
-    const subscriptionJson = {
-      endpoint: 'https://push.example/abc',
-      keys: { p256dh: 'p', auth: 'a' },
-    };
     const getSubscription = vi.fn().mockResolvedValue(null);
-    const subscribe = vi
-      .fn()
-      .mockResolvedValue({ toJSON: () => subscriptionJson });
-    vi.stubGlobal('Notification', {
-      requestPermission: vi.fn().mockResolvedValue(permission),
-    });
+    const subscribe = vi.fn().mockResolvedValue({ toJSON: () => freshJson });
+    const requestPermission = vi.fn().mockResolvedValue(permission);
+    vi.stubGlobal('Notification', { permission, requestPermission });
     vi.stubGlobal('navigator', {
       serviceWorker: {
         ready: Promise.resolve({ pushManager: { getSubscription, subscribe } }),
       },
     });
-    return { subscribe, getSubscription, subscriptionJson };
+    return { subscribe, getSubscription, requestPermission };
   }
-
-  test('asks permission, subscribes with the VAPID key, returns JSON', async () => {
-    const { subscribe, subscriptionJson } = stubBrowser('granted');
-    const result = await subscribeToPush('AQ');
-    expect(result).toEqual(subscriptionJson);
-    const opts = subscribe.mock.calls[0][0];
-    expect(opts.userVisibleOnly).toBe(true);
-    expect(Array.from(opts.applicationServerKey)).toEqual([1]);
-  });
 
   function existingSub(keyBytes: number[]) {
     const json = { endpoint: 'https://push.example/old', keys: {} };
     return {
       json,
       sub: {
+        endpoint: json.endpoint,
         options: { applicationServerKey: new Uint8Array(keyBytes).buffer },
         toJSON: () => json,
         unsubscribe: vi.fn().mockResolvedValue(true),
@@ -143,42 +137,103 @@ describe('subscribeToPush', () => {
     };
   }
 
-  test('reuses an existing subscription made with the same key', async () => {
-    const { subscribe, getSubscription } = stubBrowser('granted');
-    const { sub, json } = existingSub([1]);
-    getSubscription.mockResolvedValue(sub);
-    expect(await subscribeToPush('AQ')).toEqual(json);
-    expect(subscribe).not.toHaveBeenCalled();
-    expect(sub.unsubscribe).not.toHaveBeenCalled();
+  describe('requestPushSubscription', () => {
+    test('granted: subscribes with the VAPID key and returns it', async () => {
+      const { subscribe } = stubBrowser('granted');
+      expect(await requestPushSubscription('AQ')).toEqual({
+        permission: 'granted',
+        subscription: freshJson,
+      });
+      const opts = subscribe.mock.calls[0][0];
+      expect(opts.userVisibleOnly).toBe(true);
+      expect(Array.from(opts.applicationServerKey)).toEqual([1]);
+    });
+
+    test('reuses an existing subscription made with the same key', async () => {
+      const { subscribe, getSubscription } = stubBrowser('granted');
+      const { sub, json } = existingSub([1]);
+      getSubscription.mockResolvedValue(sub);
+      expect(await requestPushSubscription('AQ')).toEqual({
+        permission: 'granted',
+        subscription: json,
+      });
+      expect(subscribe).not.toHaveBeenCalled();
+      expect(sub.unsubscribe).not.toHaveBeenCalled();
+    });
+
+    test('replaces a subscription made with an old key', async () => {
+      const { subscribe, getSubscription } = stubBrowser('granted');
+      const { sub } = existingSub([9, 9]);
+      getSubscription.mockResolvedValue(sub);
+      const result = await requestPushSubscription('AQ');
+      expect(result).toEqual({
+        permission: 'granted',
+        subscription: freshJson,
+      });
+      expect(sub.unsubscribe).toHaveBeenCalled();
+      expect(subscribe).toHaveBeenCalled();
+    });
+
+    test.each(['denied', 'default'] as const)(
+      '%s: returns the answer without subscribing or throwing',
+      async (answer) => {
+        const { subscribe } = stubBrowser(answer);
+        expect(await requestPushSubscription('AQ')).toEqual({
+          permission: answer,
+        });
+        expect(subscribe).not.toHaveBeenCalled();
+      },
+    );
   });
 
-  test('replaces a subscription made with an old key', async () => {
-    const { subscribe, getSubscription, subscriptionJson } =
+  describe('getExistingSubscription', () => {
+    test('returns a matching subscription without prompting', async () => {
+      const { getSubscription, requestPermission } = stubBrowser('granted');
+      const { sub, json } = existingSub([1]);
+      getSubscription.mockResolvedValue(sub);
+      expect(await getExistingSubscription('AQ')).toEqual(json);
+      expect(requestPermission).not.toHaveBeenCalled();
+    });
+
+    test('ignores a subscription with an old key', async () => {
+      const { getSubscription } = stubBrowser('granted');
+      getSubscription.mockResolvedValue(existingSub([9]).sub);
+      expect(await getExistingSubscription('AQ')).toBeNull();
+    });
+  });
+
+  test('renewSubscription drops the old subscription and makes a new one', async () => {
+    const { getSubscription, subscribe, requestPermission } =
       stubBrowser('granted');
-    const { sub } = existingSub([9, 9]);
+    const { sub } = existingSub([1]);
     getSubscription.mockResolvedValue(sub);
-    expect(await subscribeToPush('AQ')).toEqual(subscriptionJson);
+    expect(await renewSubscription('AQ')).toEqual(freshJson);
     expect(sub.unsubscribe).toHaveBeenCalled();
     expect(subscribe).toHaveBeenCalled();
+    expect(requestPermission).not.toHaveBeenCalled();
   });
 
-  test('getExistingSubscription returns a matching subscription without prompting', async () => {
-    const { getSubscription } = stubBrowser('granted');
-    const { sub, json } = existingSub([1]);
-    getSubscription.mockResolvedValue(sub);
-    expect(await getExistingSubscription('AQ')).toEqual(json);
-    expect(Notification.requestPermission).not.toHaveBeenCalled();
+  describe('currentEndpoint / unsubscribeDevice', () => {
+    test('return null / do nothing without push support', async () => {
+      vi.stubGlobal('navigator', {});
+      expect(await currentEndpoint()).toBeNull();
+      await expect(unsubscribeDevice()).resolves.toBeUndefined();
+    });
+
+    test('use the browser subscription when there is one', async () => {
+      const { getSubscription } = stubBrowser('granted');
+      const { sub } = existingSub([9]);
+      getSubscription.mockResolvedValue(sub);
+      expect(await currentEndpoint()).toBe('https://push.example/old');
+      await unsubscribeDevice();
+      expect(sub.unsubscribe).toHaveBeenCalled();
+    });
   });
 
-  test('getExistingSubscription ignores a subscription with an old key', async () => {
-    const { getSubscription } = stubBrowser('granted');
-    getSubscription.mockResolvedValue(existingSub([9]).sub);
-    expect(await getExistingSubscription('AQ')).toBeNull();
-  });
-
-  test('throws when permission is denied', async () => {
-    const { subscribe } = stubBrowser('denied');
-    await expect(subscribeToPush('AQ')).rejects.toThrow(/permission/i);
-    expect(subscribe).not.toHaveBeenCalled();
+  test('notificationPermission reports unsupported without the API', () => {
+    vi.stubGlobal('Notification', undefined);
+    expect(notificationPermission()).toBe('unsupported');
+    vi.stubGlobal('Notification', { permission: 'denied' });
+    expect(notificationPermission()).toBe('denied');
   });
 });

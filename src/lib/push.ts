@@ -57,6 +57,25 @@ function sameBytes(a: ArrayBuffer | null, b: Uint8Array) {
   return b.every((byte, i) => view[i] === byte);
 }
 
+export type PushRequest =
+  | { permission: 'granted'; subscription: PushSubscriptionJSON }
+  | { permission: 'denied' | 'default' };
+
+function hasPushApi() {
+  return typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+}
+
+async function pushManager() {
+  return (await navigator.serviceWorker.ready).pushManager;
+}
+
+export function notificationPermission():
+  NotificationPermission | 'unsupported' {
+  return typeof Notification === 'undefined'
+    ? 'unsupported'
+    : Notification.permission;
+}
+
 /**
  * The browser's current subscription, if it was made with this VAPID key.
  * Never prompts, so it is safe to call on page load.
@@ -64,35 +83,55 @@ function sameBytes(a: ArrayBuffer | null, b: Uint8Array) {
 export async function getExistingSubscription(
   vapidPublicKey: string,
 ): Promise<PushSubscriptionJSON | null> {
-  const registration = await navigator.serviceWorker.ready;
-  const existing = await registration.pushManager.getSubscription();
+  const existing = await (await pushManager()).getSubscription();
   const key = urlBase64ToUint8Array(vapidPublicKey);
   return existing && sameBytes(existing.options.applicationServerKey, key)
     ? existing.toJSON()
     : null;
 }
 
-/** Must be called from a user gesture (iOS requires it). */
-export async function subscribeToPush(
+/**
+ * Ask for permission, then subscribe. Saying no is a normal outcome, not an
+ * error. Must be called from a user gesture (iOS requires it).
+ */
+export async function requestPushSubscription(
+  vapidPublicKey: string,
+): Promise<PushRequest> {
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') return { permission };
+  const existing = await getExistingSubscription(vapidPublicKey);
+  return {
+    permission,
+    subscription: existing ?? (await renewSubscription(vapidPublicKey)),
+  };
+}
+
+/**
+ * Replace this device's subscription with a new one (new endpoint). Used when
+ * the old one was made with another VAPID key or belongs to another account.
+ * Needs permission already granted; never prompts.
+ */
+export async function renewSubscription(
   vapidPublicKey: string,
 ): Promise<PushSubscriptionJSON> {
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') {
-    throw new Error(`Notification permission ${permission}`);
-  }
-  const registration = await navigator.serviceWorker.ready;
-  const key = urlBase64ToUint8Array(vapidPublicKey);
-  const existing = await registration.pushManager.getSubscription();
-  if (existing && sameBytes(existing.options.applicationServerKey, key)) {
-    return existing.toJSON();
-  }
-  // A subscription from an old VAPID key can't receive our pushes.
-  await existing?.unsubscribe();
-  const subscription = await registration.pushManager.subscribe({
+  const manager = await pushManager();
+  await (await manager.getSubscription())?.unsubscribe();
+  const subscription = await manager.subscribe({
     userVisibleOnly: true,
-    applicationServerKey: key,
+    applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
   });
   return subscription.toJSON();
+}
+
+/** This device's push endpoint (any VAPID key), or null. */
+export async function currentEndpoint(): Promise<string | null> {
+  if (!hasPushApi()) return null;
+  return (await (await pushManager()).getSubscription())?.endpoint ?? null;
+}
+
+export async function unsubscribeDevice(): Promise<void> {
+  if (!hasPushApi()) return;
+  await (await (await pushManager()).getSubscription())?.unsubscribe();
 }
 
 export async function sendTestPush(subscription: PushSubscriptionJSON) {

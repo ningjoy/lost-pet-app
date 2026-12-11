@@ -1,5 +1,6 @@
 // Pure request handling for send-test-push. No Deno/JSR imports here so the
 // logic can be unit-tested with Vitest; index.ts wires in the real sender.
+import { jsonResponse as json, preflight } from '../_shared/cors.ts';
 
 export type PushSubscriptionInput = {
   endpoint: string;
@@ -10,20 +11,6 @@ export type SendPush = (
   subscription: PushSubscriptionInput,
   payload: string,
 ) => Promise<void>;
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers':
-    'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-function json(body: unknown, status: number) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
-}
 
 // Only browser push services, so the function can't be used to POST to
 // arbitrary URLs (SSRF).
@@ -64,9 +51,8 @@ function errorText(err: unknown) {
 
 export function createHandler(sendPush: SendPush) {
   return async (req: Request): Promise<Response> => {
-    if (req.method === 'OPTIONS') {
-      return new Response('ok', { headers: corsHeaders });
-    }
+    const cors = preflight(req);
+    if (cors) return cors;
     if (req.method !== 'POST') {
       return json({ error: 'Method not allowed' }, 405);
     }
