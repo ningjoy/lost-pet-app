@@ -3,11 +3,13 @@
 // (#47). Pure request handling with injected dependencies, so Vitest covers
 // it; index.ts (added with #47's columns) wires in Supabase.
 import { jsonResponse as json } from '../_shared/cors.ts';
+import { errorText } from '../_shared/errors.ts';
 import {
   computeSearchCircle,
   type ConfirmedSighting,
   type SearchCircle,
 } from '../_shared/searchCircle.ts';
+import { readWebhook } from '../_shared/webhook.ts';
 
 export type SearchAreaDeps = {
   /** Shared secret the webhook sends in the x-webhook-secret header. */
@@ -25,40 +27,19 @@ type WebhookEvent = {
   table?: string;
   record?: SightingRow;
   old_record?: SightingRow;
-};
-
-/** Constant-time string compare, so the secret can't be guessed by timing. */
-function sameSecret(given: string, expected: string): boolean {
-  if (!expected || given.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) {
-    diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
-  }
-  return diff === 0;
-}
+} | null;
 
 const isConfirmed = (row: SightingRow | undefined) =>
   row?.status === 'confirmed';
 
-function errorText(err: unknown) {
-  return (err instanceof Error && err.message) || String(err);
-}
-
 export function createHandler(deps: SearchAreaDeps) {
   return async (req: Request): Promise<Response> => {
-    if (req.method !== 'POST') {
-      return json({ error: 'Method not allowed' }, 405);
-    }
-    if (!sameSecret(req.headers.get('x-webhook-secret') ?? '', deps.secret)) {
-      return json({ error: 'Unauthorized' }, 401);
-    }
+    const { event, response } = await readWebhook<WebhookEvent>(
+      req,
+      deps.secret,
+    );
+    if (response) return response;
 
-    let event: WebhookEvent;
-    try {
-      event = await req.json();
-    } catch {
-      return json({ error: 'Body must be JSON' }, 400);
-    }
     if (event?.table !== 'sightings') {
       return json({ skipped: 'not a sightings event' });
     }
