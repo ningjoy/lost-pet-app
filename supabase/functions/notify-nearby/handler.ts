@@ -3,6 +3,7 @@
 // Web Push. Pure request handling with injected dependencies, so Vitest can
 // cover it; index.ts wires in Supabase and the real push sender.
 import { jsonResponse as json } from '../_shared/cors.ts';
+import { isPushServiceUrl } from '../_shared/pushEndpoint.ts';
 import {
   buildAlert,
   selectRecipients,
@@ -10,10 +11,12 @@ import {
   type AlertReport,
   type StoredSubscription,
 } from '../_shared/recipients.ts';
+import { errorText } from '../_shared/errors.ts';
+import { readWebhook } from '../_shared/webhook.ts';
 
 export type ReportForAlert = AlertReport & { status: string };
 
-/** 'gone' means the push service says the subscription expired (404/410). */
+/** 'gone' means the push service says the subscription expired. */
 export type SendResult = 'sent' | 'gone';
 
 /** Push services answer 404 or 410 for a subscription that no longer exists. */
@@ -33,85 +36,81 @@ export type NotifyDeps = {
   deleteSubscription: (endpoint: string) => Promise<void>;
 };
 
-export type NotifySummary = {
-  recipients: number;
-  sent: number;
-  expired: number;
-  failed: number;
-};
+/** What happened to one device's push. */
+type Outcome = 'sent' | 'expired' | 'failed' | 'invalid';
+
+export type NotifySummary = { recipients: number } & Record<Outcome, number>;
 
 type WebhookEvent = {
   type?: string;
   record?: { id?: unknown } | null;
-};
+} | null;
 
-/** Constant-time string compare, so the secret can't be guessed by timing. */
-function sameSecret(given: string, expected: string): boolean {
-  if (!expected || given.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) {
-    diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+/** Push to one device. Never throws: every problem becomes an outcome. */
+async function deliver(
+  deps: NotifyDeps,
+  subscription: StoredSubscription,
+  payload: string,
+): Promise<Outcome> {
+  if (!isPushServiceUrl(subscription.endpoint)) {
+    console.warn('skipping endpoint that is not a browser push service');
+    return 'invalid';
   }
-  return diff === 0;
+
+  let result: SendResult;
+  try {
+    result = await deps.sendPush(subscription, payload);
+  } catch (err) {
+    console.error('push failed', errorText(err));
+    return 'failed';
+  }
+  if (result === 'sent') return 'sent';
+
+  // Expired: remove it so we stop trying. If that fails, it is retried and
+  // removed on the next alert, so the push still counts as expired.
+  try {
+    await deps.deleteSubscription(subscription.endpoint);
+  } catch (err) {
+    console.error('could not delete expired subscription', errorText(err));
+  }
+  return 'expired';
 }
 
-function errorText(err: unknown) {
-  return (err instanceof Error && err.message) || String(err);
-}
-
-async function notify(
+/** Send the alert to every device of every user in range, in parallel. */
+async function alertRecipients(
   deps: NotifyDeps,
   report: ReportForAlert,
 ): Promise<NotifySummary> {
-  const recipients = selectRecipients(
-    report,
-    await deps.loadCandidates(report.id),
-  );
-  const sends = recipients.flatMap((recipient) => {
-    const payload = JSON.stringify(buildAlert(report, recipient.distanceMiles));
-    return recipient.subscriptions.map(async (subscription) => {
-      const result = await deps.sendPush(subscription, payload);
-      if (result === 'gone') {
-        await deps.deleteSubscription(subscription.endpoint);
-      }
-      return result;
-    });
+  const candidates = await deps.loadCandidates(report.id);
+  const recipients = selectRecipients(report, candidates);
+
+  const deliveries = recipients.flatMap((recipient) => {
+    const alert = buildAlert(report, recipient.distanceMiles);
+    const payload = JSON.stringify(alert);
+    return recipient.subscriptions.map((subscription) =>
+      deliver(deps, subscription, payload),
+    );
   });
 
-  const summary = {
+  const summary: NotifySummary = {
     recipients: recipients.length,
     sent: 0,
     expired: 0,
     failed: 0,
+    invalid: 0,
   };
-  for (const outcome of await Promise.allSettled(sends)) {
-    if (outcome.status === 'rejected') {
-      summary.failed++;
-      console.error('push failed', errorText(outcome.reason));
-    } else if (outcome.value === 'gone') {
-      summary.expired++;
-    } else {
-      summary.sent++;
-    }
-  }
+  for (const outcome of await Promise.all(deliveries)) summary[outcome]++;
   return summary;
 }
 
 export function createHandler(deps: NotifyDeps) {
   return async (req: Request): Promise<Response> => {
-    if (req.method !== 'POST') {
-      return json({ error: 'Method not allowed' }, 405);
-    }
-    if (!sameSecret(req.headers.get('x-webhook-secret') ?? '', deps.secret)) {
-      return json({ error: 'Unauthorized' }, 401);
-    }
+    const { event, response } = await readWebhook<WebhookEvent>(
+      req,
+      deps.secret,
+    );
+    if (response) return response;
 
-    let event: WebhookEvent;
-    try {
-      event = await req.json();
-    } catch {
-      return json({ error: 'Body must be JSON' }, 400);
-    }
     if (event?.type !== 'INSERT') return json({ skipped: 'not an insert' });
     const reportId = event.record?.id;
     if (typeof reportId !== 'string' || !reportId) {
@@ -125,7 +124,7 @@ export function createHandler(deps: NotifyDeps) {
         return json({ skipped: 'report is not open' });
       }
 
-      const summary = await notify(deps, report);
+      const summary = await alertRecipients(deps, report);
       console.log('notify-nearby', reportId, JSON.stringify(summary));
       return json(summary);
     } catch (err) {

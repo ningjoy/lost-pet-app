@@ -92,7 +92,13 @@ describe('notify-nearby: who gets the push', () => {
   test('sends one push per subscription of each user in range', async () => {
     const { status, body } = await call(webhook(insertEvent));
     expect(status).toBe(200);
-    expect(body).toEqual({ recipients: 1, sent: 2, expired: 0, failed: 0 });
+    expect(body).toEqual({
+      recipients: 1,
+      sent: 2,
+      expired: 0,
+      failed: 0,
+      invalid: 0,
+    });
 
     const sent = vi.mocked(deps.sendPush).mock.calls;
     expect(sent.map(([s]) => s.endpoint)).toEqual([
@@ -115,7 +121,13 @@ describe('notify-nearby: who gets the push', () => {
   test('nobody in range: sends nothing', async () => {
     vi.mocked(deps.loadCandidates).mockResolvedValue([candidates[2]]);
     const { body } = await call(webhook(insertEvent));
-    expect(body).toEqual({ recipients: 0, sent: 0, expired: 0, failed: 0 });
+    expect(body).toEqual({
+      recipients: 0,
+      sent: 0,
+      expired: 0,
+      failed: 0,
+      invalid: 0,
+    });
     expect(deps.sendPush).not.toHaveBeenCalled();
   });
 });
@@ -152,7 +164,13 @@ describe('notify-nearby: expired and failing subscriptions', () => {
       s.endpoint === sub('bob-laptop').endpoint ? 'gone' : 'sent',
     );
     const { body } = await call(webhook(insertEvent));
-    expect(body).toEqual({ recipients: 1, sent: 1, expired: 1, failed: 0 });
+    expect(body).toEqual({
+      recipients: 1,
+      sent: 1,
+      expired: 1,
+      failed: 0,
+      invalid: 0,
+    });
     expect(deps.deleteSubscription).toHaveBeenCalledTimes(1);
     expect(deps.deleteSubscription).toHaveBeenCalledWith(
       sub('bob-laptop').endpoint,
@@ -167,9 +185,59 @@ describe('notify-nearby: expired and failing subscriptions', () => {
     });
     const { status, body } = await call(webhook(insertEvent));
     expect(status).toBe(200);
-    expect(body).toEqual({ recipients: 1, sent: 1, expired: 0, failed: 1 });
+    expect(body).toEqual({
+      recipients: 1,
+      sent: 1,
+      expired: 0,
+      failed: 1,
+      invalid: 0,
+    });
     expect(deps.deleteSubscription).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  test('never sends to an endpoint that is not a browser push service', async () => {
+    vi.mocked(deps.loadCandidates).mockResolvedValue([
+      {
+        ...candidates[1],
+        subscriptions: [
+          sub('bob-phone'),
+          { endpoint: 'https://evil.example/hook', p256dh: 'p', auth: 'a' },
+        ],
+      },
+    ]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { body } = await call(webhook(insertEvent));
+    expect(
+      vi.mocked(deps.sendPush).mock.calls.map(([s]) => s.endpoint),
+    ).toEqual([sub('bob-phone').endpoint]);
+    expect(body).toEqual({
+      recipients: 1,
+      sent: 1,
+      expired: 0,
+      failed: 0,
+      invalid: 1,
+    });
+    warn.mockRestore();
+  });
+
+  test('an expired subscription that cannot be deleted still counts as expired', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(deps.sendPush).mockResolvedValue('gone');
+    vi.mocked(deps.deleteSubscription).mockRejectedValue(new Error('db down'));
+    const { body } = await call(webhook(insertEvent));
+    expect(body).toEqual({
+      recipients: 1,
+      sent: 0,
+      expired: 2,
+      failed: 0,
+      invalid: 0,
+    });
+    expect(error).toHaveBeenCalledWith(
+      'could not delete expired subscription',
+      expect.any(String),
+    );
     error.mockRestore();
   });
 });

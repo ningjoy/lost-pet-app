@@ -1,6 +1,8 @@
 // Pure request handling for send-test-push. No Deno/JSR imports here so the
 // logic can be unit-tested with Vitest; index.ts wires in the real sender.
 import { jsonResponse as json, preflight } from '../_shared/cors.ts';
+import { isPushServiceUrl } from '../_shared/pushEndpoint.ts';
+import { errorText } from '../_shared/errors.ts';
 
 export type PushSubscriptionInput = {
   endpoint: string;
@@ -12,27 +14,6 @@ export type SendPush = (
   payload: string,
 ) => Promise<void>;
 
-// Only browser push services, so the function can't be used to POST to
-// arbitrary URLs (SSRF).
-const PUSH_HOSTS = [
-  /^fcm\.googleapis\.com$/, // Chrome, Edge, Samsung Internet
-  /\.push\.apple\.com$/, // Safari / iOS
-  /^updates\.push\.services\.mozilla\.com$/, // Firefox
-  /\.notify\.windows\.com$/, // legacy Edge
-];
-
-function isPushServiceUrl(endpoint: string) {
-  try {
-    const url = new URL(endpoint);
-    return (
-      url.protocol === 'https:' &&
-      PUSH_HOSTS.some((host) => host.test(url.hostname))
-    );
-  } catch {
-    return false;
-  }
-}
-
 function isSubscription(value: unknown): value is PushSubscriptionInput {
   const v = value as PushSubscriptionInput | null;
   return (
@@ -41,12 +22,6 @@ function isSubscription(value: unknown): value is PushSubscriptionInput {
     typeof v.keys?.p256dh === 'string' &&
     typeof v.keys?.auth === 'string'
   );
-}
-
-// @negrel/webpush's PushMessageError has an empty `message`; its toString()
-// carries the push service's status ("pushing message failed: 403 ...").
-function errorText(err: unknown) {
-  return (err instanceof Error && err.message) || String(err);
 }
 
 export function createHandler(sendPush: SendPush) {

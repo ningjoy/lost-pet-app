@@ -57,8 +57,7 @@ Deno.serve(
         ) {
           return 'gone';
         }
-        // PushMessageError's message is empty; toString() has the status.
-        throw new Error(String(err), { cause: err });
+        throw err; // logged by the handler (errorText reads its status)
       }
     },
   }),
