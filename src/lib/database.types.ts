@@ -450,6 +450,28 @@ export type Database = {
             };
             Returns: string;
           };
+      alert_candidates: {
+        Args: { p_report_id: string };
+        Returns: {
+          alert_radius_miles: number;
+          home_lat: number;
+          home_lng: number;
+          subscriptions: Json;
+          user_id: string;
+        }[];
+      };
+      alert_report: {
+        Args: { p_report_id: string };
+        Returns: {
+          id: string;
+          lat: number;
+          lng: number;
+          owner_id: string;
+          pet_name: string;
+          species: string;
+          status: string;
+        }[];
+      };
       disablelongtransactions: {
         Args: Record<PropertyKey, never>;
         Returns: string;
