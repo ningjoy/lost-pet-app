@@ -472,6 +472,14 @@ export type Database = {
           status: string;
         }[];
       };
+      confirmed_sightings: {
+        Args: { p_report_id: string };
+        Returns: {
+          lat: number;
+          lng: number;
+          seen_at: string;
+        }[];
+      };
       disablelongtransactions: {
         Args: Record<PropertyKey, never>;
         Returns: string;
