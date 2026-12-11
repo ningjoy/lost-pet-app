@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { signOut as signOutAndForgetDevice, useAlertsSync } from '../lib/auth';
+import { signOut, useAlertsSync } from '../lib/auth';
 import { useAuth } from '../lib/auth-context';
 
 const links = [
@@ -9,10 +9,9 @@ const links = [
   { to: '/settings', label: 'Settings', end: false },
 ];
 
-function signOut() {
-  signOutAndForgetDevice().catch((err) =>
-    console.warn('Could not sign out', err),
-  );
+/** Sign-out also stops alerts for this account on this device (lib/auth). */
+function handleSignOut() {
+  signOut().catch((err) => console.warn('Could not sign out', err));
 }
 
 export default function Layout() {
@@ -39,7 +38,7 @@ export default function Layout() {
         </nav>
         <button
           type="button"
-          onClick={signOut}
+          onClick={handleSignOut}
           className="mt-auto rounded border border-gray-300 px-3 py-2 text-sm"
         >
           Sign out
@@ -50,7 +49,7 @@ export default function Layout() {
         <div className="mb-2 flex justify-end md:hidden">
           <button
             type="button"
-            onClick={signOut}
+            onClick={handleSignOut}
             className="rounded border border-gray-300 px-3 py-1 text-xs"
           >
             Sign out
