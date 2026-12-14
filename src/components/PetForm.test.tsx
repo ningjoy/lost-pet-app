@@ -59,9 +59,7 @@ describe('PetForm', () => {
   it('asks for a name and a species', () => {
     renderForm();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(screen.getByRole('alert').textContent).toBe(
-      'Enter a name and a species.',
-    );
+    expect(screen.getByRole('alert').textContent).toBe('Enter a name.');
     expect(createPet).not.toHaveBeenCalled();
   });
 

@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
@@ -35,7 +36,13 @@ export default function SignUp() {
       options: { data: { display_name: displayName.trim() } },
     });
     setSubmitting(false);
-    if (signUpError) setError(signUpError.message);
+    if (signUpError) {
+      setError(
+        isAuthRetryableFetchError(signUpError)
+          ? 'Could not reach the server. Check your connection and try again.'
+          : signUpError.message,
+      );
+    }
   }
 
   return (

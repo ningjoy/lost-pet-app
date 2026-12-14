@@ -42,7 +42,7 @@ export default function Feed() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader title="Feed" />
 
       {loading && <Spinner />}
@@ -84,7 +84,7 @@ export default function Feed() {
         !error &&
         result?.kind === 'ok' &&
         result.items.length > 0 && (
-          <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(16rem,20rem))]">
             {result.items.map((item) => (
               <li key={item.reportId}>
                 <FeedCard item={item} />
