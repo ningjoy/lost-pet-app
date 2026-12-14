@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import AccountSettings from '../components/AccountSettings';
 import Button from '../components/Button';
+import InstallBanner from '../components/InstallBanner';
 import {
   currentPushEnv,
   getExistingSubscription,
@@ -12,6 +14,11 @@ export default function Settings() {
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4">
       <h1 className="text-xl font-bold">Settings</h1>
+      <InstallBanner />
+      <section className="flex flex-col gap-3 rounded border border-gray-200 p-4">
+        <h2 className="font-semibold">Account</h2>
+        <AccountSettings />
+      </section>
       <section className="flex flex-col gap-3 rounded border border-gray-200 p-4">
         <h2 className="font-semibold">Notifications</h2>
         <NotificationSettings />
