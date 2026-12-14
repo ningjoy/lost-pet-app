@@ -52,6 +52,7 @@ export default function HomeLocationForm() {
   const [miles, setMiles] = useState(DEFAULT_MILES);
   const [save, setSave] = useState<SaveState>('idle');
   const edits = useRef(0);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -86,7 +87,7 @@ export default function HomeLocationForm() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
   const edit = () => {
     edits.current += 1;
@@ -135,7 +136,20 @@ export default function HomeLocationForm() {
     );
   }
   if (load === 'load-error') {
-    return <p role="alert">Could not load your home location.</p>;
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p role="alert">Could not load your home location.</p>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setLoad('loading');
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    );
   }
 
   return (

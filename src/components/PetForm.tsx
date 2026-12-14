@@ -78,8 +78,12 @@ export default function PetForm({ pet }: { pet?: Pet }) {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!userId) return;
-    if (!name.trim() || !species.trim()) {
-      setError('Enter a name and a species.');
+    if (!name.trim()) {
+      setError('Enter a name.');
+      return;
+    }
+    if (!species.trim()) {
+      setError('Enter a species, such as Dog or Cat.');
       return;
     }
     if (photoCount === 0) {

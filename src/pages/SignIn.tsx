@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
@@ -29,7 +30,13 @@ export default function SignIn() {
       password,
     });
     setSubmitting(false);
-    if (signInError) setError('Incorrect email or password.');
+    if (signInError) {
+      setError(
+        isAuthRetryableFetchError(signInError)
+          ? 'Could not reach the server. Check your connection and try again.'
+          : 'Incorrect email or password.',
+      );
+    }
   }
 
   return (

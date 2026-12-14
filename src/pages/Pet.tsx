@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Button from '../components/Button';
+import ErrorMessage from '../components/ErrorMessage';
 import LostSection from '../components/LostSection';
 import PageHeader from '../components/PageHeader';
 import PetPhoto from '../components/PetPhoto';
@@ -18,6 +19,7 @@ export default function Pet() {
   const [pet, setPet] = useState<PetRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -29,6 +31,7 @@ export default function Pet() {
       .then((data) => {
         if (!active) return;
         setPet(data);
+        setError('');
         setLoading(false);
       })
       .catch((e: Error) => {
@@ -39,7 +42,12 @@ export default function Pet() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, attempt]);
+
+  function retry() {
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  }
 
   async function handleDelete() {
     if (!pet) return;
@@ -56,12 +64,21 @@ export default function Pet() {
 
   if (loading) return <Spinner />;
 
-  if (error || !pet) {
+  if (error) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <PageHeader title="Pet" backTo="/my-pets" />
+        <ErrorMessage message={error} onRetry={retry} />
+      </div>
+    );
+  }
+
+  if (!pet) {
     return (
       <div className="mx-auto max-w-2xl">
         <PageHeader title="Pet" backTo="/my-pets" />
         <p role="alert" className="text-sm text-red-600">
-          {error || 'We could not find that pet.'}
+          We could not find that pet.
         </p>
       </div>
     );
