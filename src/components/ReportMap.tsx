@@ -48,7 +48,7 @@ export default function ReportMap({
   renderActions,
 }: ReportMapProps) {
   return (
-    <div className="isolate h-72 overflow-hidden rounded md:h-96">
+    <div className="isolate h-80 overflow-hidden rounded md:h-96">
       <MapContainer
         center={[lastSeen.lat, lastSeen.lng]}
         zoom={14}
@@ -61,7 +61,10 @@ export default function ReportMap({
         <Marker position={[lastSeen.lat, lastSeen.lng]} icon={lastSeenIcon}>
           <Popup>Last seen</Popup>
         </Marker>
-        <MarkerClusterGroup chunkedLoading>
+        {/* Keep off-screen pins mounted: on a phone the popup is taller than
+            the map, so opening it pans the pin out of view, and the cluster
+            layer would remove the pin and close its popup. */}
+        <MarkerClusterGroup chunkedLoading removeOutsideVisibleBounds={false}>
           {sightings.map((s) => (
             <Marker
               key={s.id}
@@ -92,7 +95,7 @@ function SightingPopup({ sighting }: { sighting: Sighting }) {
           src={photoUrl}
           alt="Sighting"
           loading="lazy"
-          className="w-full rounded"
+          className="h-24 w-full rounded object-cover"
         />
       )}
       <p className="font-semibold">{STATUS_LABELS[sighting.status]}</p>
