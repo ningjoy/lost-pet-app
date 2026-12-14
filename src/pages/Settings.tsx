@@ -10,7 +10,7 @@ import {
 
 export default function Settings() {
   return (
-    <div className="flex max-w-md flex-col gap-4">
+    <div className="mx-auto flex max-w-md flex-col gap-4">
       <h1 className="text-xl font-bold">Settings</h1>
       <section className="flex flex-col gap-3 rounded border border-gray-200 p-4">
         <h2 className="font-semibold">Notifications</h2>
