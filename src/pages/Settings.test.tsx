@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import * as push from '../lib/push';
 import Settings from './Settings';
 
+vi.mock('../components/AccountSettings', () => ({ default: () => null }));
+
 vi.mock('../lib/push', () => ({
   currentPushEnv: vi.fn(() => ({})),
   getPushSupport: vi.fn(),
