@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
+import { signOut, useAlertsSync } from '../lib/auth';
+import { useAuth } from '../lib/auth-context';
 
 const links = [
   { to: '/', label: 'Feed', end: true },
@@ -8,11 +9,15 @@ const links = [
   { to: '/settings', label: 'Settings', end: false },
 ];
 
-function signOut() {
-  void supabase.auth.signOut();
+/** Sign-out also stops alerts for this account on this device (lib/auth). */
+function handleSignOut() {
+  signOut().catch((err) => console.warn('Could not sign out', err));
 }
 
 export default function Layout() {
+  const { session } = useAuth();
+  useAlertsSync(session?.user.id, import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '');
+
   return (
     <div className="min-h-screen md:flex">
       <aside className="hidden w-56 shrink-0 flex-col border-r border-gray-200 p-4 md:flex">
@@ -33,7 +38,7 @@ export default function Layout() {
         </nav>
         <button
           type="button"
-          onClick={signOut}
+          onClick={handleSignOut}
           className="mt-auto rounded border border-gray-300 px-3 py-2 text-sm"
         >
           Sign out
@@ -44,7 +49,7 @@ export default function Layout() {
         <div className="mb-2 flex justify-end md:hidden">
           <button
             type="button"
-            onClick={signOut}
+            onClick={handleSignOut}
             className="rounded border border-gray-300 px-3 py-1 text-xs"
           >
             Sign out

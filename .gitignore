@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+# PWA dev service worker (vite-plugin-pwa devOptions)
+dev-dist
 *.local
 
 # Editor directories and files

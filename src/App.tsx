@@ -3,6 +3,7 @@ import AuthProvider from './components/AuthProvider';
 import Layout from './components/Layout';
 import MapTest from './components/MapTest';
 import ProtectedRoute from './components/ProtectedRoute';
+import Alerts from './pages/Alerts';
 import EditPet from './pages/EditPet';
 import Feed from './pages/Feed';
 import MyPets from './pages/MyPets';
@@ -30,6 +31,7 @@ export default function App() {
               <Route path="/reports/:id" element={<Report />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/alerts" element={<Alerts />} />
             </Route>
           </Route>
           <Route path="/sign-in" element={<SignIn />} />

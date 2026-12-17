@@ -39,8 +39,26 @@ export default defineConfig({
     }),
   ],
   test: {
-    environment: 'jsdom',
-    setupFiles: './src/test/setup.ts',
     coverage: { provider: 'v8', reporter: ['text', 'html'] },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'web',
+          include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
+          environment: 'jsdom',
+          setupFiles: './src/test/setup.ts',
+        },
+      },
+      {
+        // Edge Function logic (incl. _shared). Plain Node, like the Deno
+        // runtime: fetch/Request/Response/WebCrypto, no DOM.
+        test: {
+          name: 'functions',
+          include: ['supabase/functions/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
+    ],
   },
 });
