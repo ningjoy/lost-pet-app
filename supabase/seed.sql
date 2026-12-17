@@ -81,3 +81,13 @@ insert into public.sightings (
   ('bbbbbbbb-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111',
    st_makepoint(-88.2320, 40.1020)::geography, now() - interval '4 hours',
    'Heard barking behind the library.', 'unconfirmed');
+
+-- notify-nearby (4.4): where the lost_reports trigger sends new reports.
+-- Local only; the hosted project sets its own values. Added after the seed
+-- reports above so seeding does not send pushes. NOTIFY_WEBHOOK_SECRET in
+-- supabase/functions/.env must match the second value.
+select vault.create_secret(
+  'http://host.docker.internal:54321/functions/v1/notify-nearby',
+  'notify_nearby_url'
+);
+select vault.create_secret('local-notify-nearby-secret', 'notify_nearby_secret');

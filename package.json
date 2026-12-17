@@ -13,7 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "vapid": "node scripts/generate-vapid-keys.mjs",
-    "test:db": "vitest run src/test/db"
+    "test:db": "vitest run src/test/db --no-file-parallelism"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
